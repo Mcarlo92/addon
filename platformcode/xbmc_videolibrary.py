@@ -16,6 +16,7 @@ else:
 
 from core import filetools, jsontools, support
 from platformcode import config, logger, platformtools
+from platformcode.watchstatus import has_reached_watched_threshold
 from core import scrapertools
 from xml.dom import minidom
 
@@ -55,11 +56,10 @@ def mark_auto_as_watched(item):
             try: total_time = xbmc.Player().getTotalTime()
             except: pass
 
-            mark_time = total_time * percentage
             difference = total_time - actual_time
 
             # Mark as Watched
-            if mark_time and total_time > actual_time > mark_time and not marked:
+            if has_reached_watched_threshold(actual_time, total_time, percentage) and not marked:
                 logger.info("Marked as Watched")
                 item.playcount = 1
                 marked = True
