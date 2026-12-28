@@ -1,6 +1,17 @@
 import unittest
 
-from platformcode.watchstatus import has_reached_watched_threshold
+from platformcode.watchstatus import (
+    episode_watch_key,
+    has_reached_watched_threshold,
+    is_episode_watched,
+    set_episode_watched,
+    should_track_playback,
+)
+
+
+class VideoItem(object):
+    def __init__(self, **attributes):
+        self.__dict__.update(attributes)
 
 
 class WatchedThresholdTests(unittest.TestCase):
@@ -15,6 +26,49 @@ class WatchedThresholdTests(unittest.TestCase):
 
     def test_does_not_mark_without_a_known_duration(self):
         self.assertFalse(has_reached_watched_threshold(100, 0, 0.8))
+
+    def test_episode_watch_state_uses_show_id_and_episode_numbers(self):
+        item = VideoItem(
+            contentType='episode',
+            infoLabels={'tmdb_id': '42', 'season': 2, 'episode': 3},
+            contentSeason=2,
+            contentEpisodeNumber=3,
+        )
+        self.assertEqual(episode_watch_key(item), 'episode:tmdb_id:42:2x3')
+
+    def test_episode_watch_state_falls_back_to_series_name(self):
+        item = VideoItem(
+            contentType='episode',
+            infoLabels={'season': '01', 'episode': '02'},
+            contentSeason=1,
+            contentEpisodeNumber=2,
+            contentSerieName='  Example   Show ',
+        )
+        self.assertEqual(episode_watch_key(item), 'episode:name:example show:1x2')
+
+    def test_episode_watch_state_can_be_set_and_cleared(self):
+        item = VideoItem(
+            contentType='episode',
+            infoLabels={'tmdb_id': '42', 'season': 1, 'episode': 1},
+        )
+        watched_items = {}
+        self.assertTrue(set_episode_watched(item, watched_items))
+        self.assertTrue(is_episode_watched(item, watched_items))
+        self.assertTrue(set_episode_watched(item, watched_items, False))
+        self.assertFalse(is_episode_watched(item, watched_items))
+
+    def test_non_episode_or_unidentified_items_have_no_watch_key(self):
+        movie = VideoItem(contentType='movie', infoLabels={'tmdb_id': '42'})
+        unknown_episode = VideoItem(contentType='episode', infoLabels={})
+        self.assertIsNone(episode_watch_key(movie))
+        self.assertIsNone(episode_watch_key(unknown_episode))
+
+    def test_plugin_playback_monitor_is_enabled_for_episodes_only(self):
+        episode = VideoItem(contentType='episode')
+        movie = VideoItem(contentType='movie')
+        self.assertTrue(should_track_playback(episode, 'plugin://video'))
+        self.assertFalse(should_track_playback(movie, 'plugin://video'))
+        self.assertTrue(should_track_playback(movie, 'https://video'))
 
 
 if __name__ == "__main__":

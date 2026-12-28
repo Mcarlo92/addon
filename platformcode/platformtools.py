@@ -330,6 +330,11 @@ def render_items(itemlist, parent_item):
         from core.support import thumb
         itemlist.append(Item(title=config.get_localized_string(60347), thumbnail=thumb('nofolder')))
 
+    episode_items = [item for item in itemlist if item.contentType == 'episode']
+    from core import db
+    db['player']['episode_queue'] = episode_items
+    db.close()
+
     mode, Type = get_view_mode(itemlist[0], parent_item)
     # from core.support import dbg;dbg()
     if mode:
@@ -608,6 +613,12 @@ def set_infolabels(listitem, item, player=False):
     @param item: Item object that represents a movie, series or chapter
     @type item: item
     """
+
+    if item.contentType == 'episode' and not getattr(item, 'library_nfo', ''):
+        from platformcode.watchstatus import is_episode_watched
+        from core import db
+        if is_episode_watched(item, db['watched']):
+            item.infoLabels['playcount'] = 1
 
     infoLabels_dict = {'aired': 'aired', 'album': 'album', 'artist': 'artist', 'cast': 'cast', 'castandrole': 'castandrole',
                        'tmdb_id': 'code', 'code': 'code', 'country': 'country', 'credits': 'credits', 'release_date': 'dateadded',
@@ -1551,7 +1562,8 @@ def set_player(item, xlistitem, mediaurl, view, strm):
     # if it is a video library file send to mark as seen
     if strm or item.strm_path: item.options['strm'] = True
 
-    if not mediaurl.startswith('plugin'):
+    from platformcode.watchstatus import should_track_playback
+    if should_track_playback(item, mediaurl):
         from platformcode import xbmc_videolibrary
         xbmc_videolibrary.mark_auto_as_watched(item)
 
