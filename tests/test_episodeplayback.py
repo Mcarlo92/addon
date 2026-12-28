@@ -1,6 +1,19 @@
 import unittest
 
-from platformcode.episodeplayback import should_advance_after_dialog
+from platformcode.episodeplayback import next_episode_from_queue, should_advance_after_dialog
+
+
+class Episode(object):
+    def __init__(self, season, number):
+        self.contentType = 'episode'
+        self.contentSeason = season
+        self.contentEpisodeNumber = number
+        self.contentSerieName = 'Example Show'
+        self.infoLabels = {
+            'season': season,
+            'episode': number,
+            'tvshowtitle': 'Example Show',
+        }
 
 
 class EpisodePlaybackTests(unittest.TestCase):
@@ -40,6 +53,18 @@ class EpisodePlaybackTests(unittest.TestCase):
     def test_does_not_advance_with_unknown_duration(self):
         self.assertFalse(should_advance_after_dialog(
             'episode', self.next_episode, True, False, 100, 0))
+
+    def test_selects_the_following_episode_from_the_displayed_queue(self):
+        first = Episode(1, 1)
+        second = Episode(1, 2)
+        third = Episode(1, 3)
+        self.assertIs(next_episode_from_queue(second, [first, second, third]), third)
+
+    def test_queue_does_not_advance_from_last_or_unmatched_episode(self):
+        first = Episode(1, 1)
+        second = Episode(1, 2)
+        self.assertIsNone(next_episode_from_queue(second, [first, second]))
+        self.assertIsNone(next_episode_from_queue(Episode(2, 1), [first, second]))
 
 
 if __name__ == "__main__":

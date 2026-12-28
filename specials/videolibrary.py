@@ -322,6 +322,7 @@ def get_episodes(item):
                 # Contextual menu: Mark episode as seen or not
                 visto = item_nfo.library_playcounts.get(season_episode, 0)
                 epi.infoLabels["playcount"] = visto
+                epi.library_nfo = item.nfo
                 if visto > 0:
                     texto = config.get_localized_string(60032)
                     value = 0
@@ -858,8 +859,9 @@ def verify_playcount_series(item, path):
 def mark_content_as_watched2(item):
     logger.debug()
     # logger.debug("item:\n" + item.tostring('\n'))
-    if filetools.isfile(item.nfo):
-        head_nfo, it = videolibrarytools.read_nfo(item.nfo)
+    nfo_path = getattr(item, 'nfo', '')
+    if nfo_path and filetools.isfile(nfo_path):
+        head_nfo, it = videolibrarytools.read_nfo(nfo_path)
         name_file = ""
         if item.contentType == 'movie' or item.contentType == 'tvshow':
             name_file = os.path.splitext(filetools.basename(item.nfo))[0]
@@ -885,12 +887,18 @@ def mark_content_as_watched2(item):
             it = check_season_playcount(it, item.contentSeason)
 
         # We save the changes to item.nfo
-        if filetools.write(item.nfo, head_nfo + it.tojson()):
+        if filetools.write(nfo_path, head_nfo + it.tojson()):
             item.infoLabels['playcount'] = item.playcount
 
             if config.is_xbmc():
                 from platformcode import xbmc_videolibrary
                 xbmc_videolibrary.mark_content_as_watched_on_kodi(item , item.playcount)
+            return True
+        logger.error("Unable to write watched state to NFO: %s" % nfo_path)
+
+        return False
+
+    return None
 
 
 def mark_content_as_watched(item):

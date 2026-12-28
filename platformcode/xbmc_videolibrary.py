@@ -16,8 +16,8 @@ else:
 
 from core import filetools, jsontools, support
 from platformcode import config, logger, platformtools
-from platformcode.watchstatus import has_reached_watched_threshold
-from platformcode.episodeplayback import should_advance_after_dialog
+from platformcode.watchstatus import has_reached_watched_threshold, set_episode_watched
+from platformcode.episodeplayback import next_episode_from_queue, should_advance_after_dialog
 from core import scrapertools
 from xml.dom import minidom
 
@@ -68,13 +68,20 @@ def mark_auto_as_watched(item):
                 platformtools.set_played_time(item)
                 if item.options['strm'] : sync = True
                 from specials import videolibrary
-                videolibrary.mark_content_as_watched2(item)
+                watched_in_library = videolibrary.mark_content_as_watched2(item)
+                if item.contentType == 'episode' and watched_in_library is None:
+                    if set_episode_watched(item, db['watched']):
+                        item.infoLabels['playcount'] = 1
+                    else:
+                        logger.error("Unable to persist watched episode without library NFO or episode identity")
+                elif item.contentType == 'episode' and watched_in_library is False:
+                    logger.error("Unable to write watched episode state to library NFO")
                 if not next_episode:
                     break
 
             # check for next Episode
             if next_episode and time_from_end >= difference:
-                nextdialog = NextDialog(ND, config.get_runtime_path())
+                nextdialog = NextDialog(ND, config.get_runtime_path(), next_episode=next_episode)
                 while platformtools.is_playing() and not nextdialog.is_exit():
                     try: actual_time = xbmc.Player().getTime()
                     except: pass
@@ -99,6 +106,9 @@ def mark_auto_as_watched(item):
 
         while platformtools.is_playing():
             xbmc.sleep(300)
+
+        if marked and not (next_episode and next_episode.next_ep):
+            platformtools.itemlist_refresh()
 
         if (marked and total_time < 20) or not marked:
             platformtools.set_played_time(item.clone(played_time=actual_time))
@@ -1247,6 +1257,15 @@ def next_ep(item):
     logger.debug()
     item.next_ep = False
 
+    if not getattr(item, 'strm_path', ''):
+        from core import db
+        episode_queue = db['player'].get('episode_queue', [])
+        next_episode = next_episode_from_queue(item, episode_queue)
+        db.close()
+        if next_episode:
+            next_episode.next_episode_from_queue = True
+        return next_episode
+
     # check if next file exist
     current_filename = filetools.basename(item.strm_path).replace('.strm', '')
     base_path = filetools.basename(filetools.dirname(item.strm_path))
@@ -1293,25 +1312,32 @@ class NextDialog(xbmcgui.WindowXMLDialog):
     continuewatching = True
 
     def __init__(self, *args, **kwargs):
+        self.item = kwargs.get('next_episode')
         self.action_exitkeys_id = [xbmcgui.ACTION_STOP, xbmcgui.ACTION_BACKSPACE, xbmcgui.ACTION_PREVIOUS_MENU, xbmcgui.ACTION_NAV_BACK]
         self.progress_control = None
 
-        # set info
-        f = filetools.file_open(INFO, 'r')
-        full_info = f.read().split('\n')
-        full_info = full_info[1:]
-        f.close()
-        full_info = "".join(full_info)
-        info = jsontools.load(full_info)
-        info = info["infoLabels"]
+        if self.item and getattr(self.item, 'next_episode_from_queue', False):
+            info = self.item.infoLabels
+        else:
+            f = filetools.file_open(INFO, 'r')
+            full_info = f.read().split('\n')
+            full_info = full_info[1:]
+            f.close()
+            full_info = "".join(full_info)
+            info = jsontools.load(full_info)
+            info = info["infoLabels"]
         if "fanart" in info: img = info["fanart"]
         elif "thumbnail" in info: img = info["thumbnail"]
         else: img = filetools.join(config.get_runtime_path(), "resources", "noimage.png")
         self.setProperty("next_img", img)
-        self.setProperty("title", info["tvshowtitle"])
-        ep_title = '{}x{:02d}'.format(info['season'], info["episode"])
-        if info.get("title",''):
-            ep_title += ' - ' + info["title"]
+        show_title = info.get("tvshowtitle") or getattr(self.item, 'contentSerieName', '') or getattr(self.item, 'show', '')
+        self.setProperty("title", show_title)
+        season = info.get('season', getattr(self.item, 'contentSeason', ''))
+        episode = info.get('episode', getattr(self.item, 'contentEpisodeNumber', ''))
+        ep_title = '{}x{}'.format(season, str(episode).zfill(2))
+        episode_title = info.get('title') or getattr(self.item, 'contentEpisodeTitle', '')
+        if episode_title:
+            ep_title += ' - ' + episode_title
         self.setProperty("ep_title", ep_title)
         self.show()
 
