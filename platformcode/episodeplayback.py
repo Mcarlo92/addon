@@ -15,9 +15,16 @@ def next_episode_from_queue(item, episode_queue):
     if current_key is None:
         return None
 
-    for index, episode in enumerate(episode_queue):
-        if episode_watch_key(episode) == current_key and index + 1 < len(episode_queue):
-            next_episode = episode_queue[index + 1]
+    current_series = current_key.rsplit(':', 1)[0]
+    series_queue = []
+    for episode in episode_queue:
+        episode_key = episode_watch_key(episode)
+        if episode_key and episode_key.rsplit(':', 1)[0] == current_series:
+            series_queue.append((episode, episode_key))
+
+    for index, episode in enumerate(series_queue):
+        if episode[1] == current_key and index + 1 < len(series_queue):
+            next_episode = series_queue[index + 1][0]
             return next_episode.clone() if hasattr(next_episode, 'clone') else next_episode
 
     return None

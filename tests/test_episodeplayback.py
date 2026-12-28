@@ -66,6 +66,14 @@ class EpisodePlaybackTests(unittest.TestCase):
         self.assertIsNone(next_episode_from_queue(second, [first, second]))
         self.assertIsNone(next_episode_from_queue(Episode(2, 1), [first, second]))
 
+    def test_queue_does_not_advance_into_another_series(self):
+        first = Episode(1, 1)
+        other_series = Episode(1, 1)
+        other_series.contentSerieName = 'Another Show'
+        other_series.infoLabels['tvshowtitle'] = 'Another Show'
+        second = Episode(1, 2)
+        self.assertIs(next_episode_from_queue(first, [first, other_series, second]), second)
+
 
 if __name__ == "__main__":
     unittest.main()
