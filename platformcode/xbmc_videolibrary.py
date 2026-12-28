@@ -17,6 +17,7 @@ else:
 from core import filetools, jsontools, support
 from platformcode import config, logger, platformtools
 from platformcode.watchstatus import has_reached_watched_threshold
+from platformcode.episodeplayback import should_advance_after_dialog
 from core import scrapertools
 from xml.dom import minidom
 
@@ -39,7 +40,7 @@ def mark_auto_as_watched(item):
         percentage = float(config.get_setting("watched_setting")) / 100
         time_from_end = config.get_setting('next_ep_seconds')
 
-        if item.contentType != 'movie' and 0 < config.get_setting('next_ep') < 3:
+        if item.contentType == 'episode' and 0 < config.get_setting('next_ep') < 3:
             next_dialogs = ['NextDialog.xml', 'NextDialogExtended.xml', 'NextDialogCompact.xml']
             next_ep_type = config.get_setting('next_ep_type')
             ND = next_dialogs[next_ep_type]
@@ -72,13 +73,21 @@ def mark_auto_as_watched(item):
                     break
 
             # check for next Episode
-            if next_episode and sync and time_from_end >= difference:
+            if next_episode and time_from_end >= difference:
                 nextdialog = NextDialog(ND, config.get_runtime_path())
                 while platformtools.is_playing() and not nextdialog.is_exit():
+                    try: actual_time = xbmc.Player().getTime()
+                    except: pass
+                    try: total_time = xbmc.Player().getTotalTime()
+                    except: pass
                     xbmc.sleep(100)
-                if nextdialog.continuewatching:
+                advance_requested = nextdialog.is_exit() and platformtools.is_playing()
+                if should_advance_after_dialog(item.contentType, next_episode,
+                                               nextdialog.continuewatching, advance_requested,
+                                               actual_time, total_time):
                     next_episode.next_ep = True
-                    xbmc.Player().stop()
+                    if platformtools.is_playing():
+                        xbmc.Player().stop()
                 nextdialog.close()
                 break
 
