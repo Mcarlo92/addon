@@ -1,5 +1,8 @@
+import os
+import tempfile
 import unittest
 
+from lib.sqlitedict import SqliteDict
 from platformcode.episodeplayback import next_episode_from_queue, should_advance_after_dialog
 
 
@@ -73,6 +76,38 @@ class EpisodePlaybackTests(unittest.TestCase):
         other_series.infoLabels['tvshowtitle'] = 'Another Show'
         second = Episode(1, 2)
         self.assertIs(next_episode_from_queue(first, [first, other_series, second]), second)
+
+    def test_queue_matches_episodes_with_different_show_identifiers(self):
+        current = Episode(1, 1)
+        current.infoLabels['tmdb_id'] = 'episode-101'
+        next_episode = Episode(1, 2)
+        next_episode.infoLabels['tmdb_id'] = 'series-42'
+        following = Episode(1, 3)
+        following.infoLabels['tmdb_id'] = 'episode-103'
+        queue = [current, next_episode, following]
+        self.assertIs(next_episode_from_queue(current, queue), next_episode)
+        self.assertIs(next_episode_from_queue(next_episode, queue), following)
+
+    def test_episode_queue_survives_database_close_and_reopen(self):
+        current = Episode(1, 1)
+        next_episode = Episode(1, 2)
+        descriptor, path = tempfile.mkstemp(suffix='.sqlite')
+        os.close(descriptor)
+        queue_db = None
+        try:
+            queue_db = SqliteDict(path, 'player', autocommit=True)
+            queue_db['episode_queue'] = [current, next_episode]
+            queue_db.close()
+            queue_db = None
+
+            queue_db = SqliteDict(path, 'player', autocommit=True)
+            episode_queue = queue_db['episode_queue']
+            self.assertEqual(next_episode_from_queue(current, episode_queue).contentEpisodeNumber, 2)
+        finally:
+            if queue_db is not None:
+                queue_db.close()
+            if os.path.exists(path):
+                os.remove(path)
 
 
 if __name__ == "__main__":
