@@ -1573,16 +1573,23 @@ def add_next_to_playlist(item):
     from core import filetools, videolibrarytools
     from platformcode import xbmc_videolibrary
     def add_to_playlist(item):
-        if item.contentType != 'movie' and item.strm_path:
+        if item.contentType != 'movie':
             next= xbmc_videolibrary.next_ep(item)
             if next:
                 next.back = True
-                nfo_path = filetools.join(config.get_videolibrary_path(), config.get_setting("folder_tvshows"), next.strm_path.replace('strm','nfo'))
-                if nfo_path and filetools.isfile(nfo_path):
+                if getattr(next, 'strm_path', ''):
+                    nfo_path = filetools.join(config.get_videolibrary_path(), config.get_setting("folder_tvshows"), next.strm_path.replace('strm','nfo'))
+                    if not nfo_path or not filetools.isfile(nfo_path):
+                        logger.error("Unable to find NFO for next library episode: %s" % nfo_path)
+                        return
                     head_nfo, item_nfo = videolibrarytools.read_nfo(nfo_path)
-                nextItem = xbmcgui.ListItem(item_nfo.fulltitle, path=item_nfo.url)
-                nextItem.setArt({"thumb": item_nfo.contentThumbnail if item_nfo.contentThumbnail else item_nfo.thumbnail})
-                set_infolabels(nextItem, item_nfo, True)
+                    nextItem = xbmcgui.ListItem(item_nfo.fulltitle, path=item_nfo.url)
+                    nextItem.setArt({"thumb": item_nfo.contentThumbnail if item_nfo.contentThumbnail else item_nfo.thumbnail})
+                    set_infolabels(nextItem, item_nfo, True)
+                else:
+                    nextItem = xbmcgui.ListItem(next.title)
+                    nextItem.setArt({"thumb": next.contentThumbnail if next.contentThumbnail else next.thumbnail})
+                    set_infolabels(nextItem, next, True)
                 nexturl = "plugin://plugin.video.s4me/?" + next.tourl()
                 playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
                 playlist.add(nexturl, nextItem)
